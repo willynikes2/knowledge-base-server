@@ -17,6 +17,14 @@ describe('trustOf', () => {
     assert.strictEqual(trustOf({ source: 'vault:sources/x-bookmarks/b.md' }), 'external');
     assert.strictEqual(trustOf({ source: 'manual', doc_type: 'bookmark' }), 'external');
   });
+  it('marks any source that carries a URL external, wherever the URL sits', () => {
+    assert.strictEqual(trustOf({ source: 'image-url:https://evil.example/x.png', doc_type: 'image' }), 'external');
+    assert.strictEqual(trustOf({ source: 'fetched from www.example.com', doc_type: 'text' }), 'external');
+    assert.strictEqual(trustOf({ source: 'notes HTTPS://example.org', doc_type: 'text' }), 'external');
+  });
+  it('keeps plain uploaded filenames internal', () => {
+    assert.strictEqual(trustOf({ source: 'cutdacord-landing-page.html', doc_type: 'text' }), 'internal');
+  });
   it('treats owner/agent notes as internal', () => {
     assert.strictEqual(trustOf(docs[1]), 'internal');
     assert.strictEqual(trustOf(docs[4]), 'internal');

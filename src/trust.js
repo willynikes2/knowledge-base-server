@@ -2,10 +2,14 @@
 // External text (web, X, YouTube, captures) may carry planted instructions; agents must see where a result came from.
 const EXTERNAL_TYPES = new Set(['web-article', 'bookmark', 'source']);
 
+// A source that names a URL anywhere (e.g. "image-url:https://…", "fetched from www.…") came from outside.
+// Plain filenames stay internal: they are the owner's or an agent's own authenticated uploads.
+const URL_IN_SOURCE = /(https?:\/\/|www\.|image-url:)/i;
+
 export function trustOf(doc) {
   if (!doc) return 'internal';
   const source = String(doc.source || '');
-  if (source.startsWith('vault:sources/') || /^https?:\/\//i.test(source)) return 'external';
+  if (source.startsWith('vault:sources/') || URL_IN_SOURCE.test(source)) return 'external';
   if (EXTERNAL_TYPES.has(String(doc.doc_type || ''))) return 'external';
   return 'internal';
 }
