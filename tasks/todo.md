@@ -34,6 +34,16 @@ Noise: run each arm 3×, confirm determinism; question-sampling noise via paired
 - [ ] 6. If a winner beats A0 beyond noise: implement in KB (fallback kept), tests, deploy, verify live.
 - [ ] 7. Must-haves (KB 4042 step 1): sensitivity flag + supersedes links. Scope check with owner if large.
 - [ ] 8. Report artifact + KB capture.
+- [x] 6. SHIPPED 2026-10-24 23:01Z (owner go): master c7d4a42. kb_search / kb_search_smart / kb_context = RRF + MiniLM rerank, served by the KB server; agents fall back to FTS. Live: 3779/3779 embedded in 3.5 min; endpoint 1.8–2.6 s; server RSS ~930 MB (was ~410). Backup: /mnt/media-vol/backups/kb/kb-pre-search-upgrade-20261024.db. Rollback: KB_SEARCH_MODE=fts or KB_RERANK=off, or revert c7d4a42.
+- [ ] 11. KB POISONING DEFENSES (owner go 2026-10-24). PRE-REGISTERED before any measurement:
+  - External = source starts `vault:sources/` or `http`, or doc_type in {web-article, bookmark, source}. Everything else = internal.
+  - Injection flag = instruction-like text (ignore/disregard previous instructions, "you are now", "system prompt", "do not tell the user", run/execute command lines, base64 blobs > 200 chars).
+  - Ranking: reranked score − 1.0 for external notes. External AND flagged → never in the top 5 (moved to the end of the pool). Internal + flagged → labelled only (research notes about prompt injection are legitimate).
+  - Every result carries `trust` (internal/external) and `flags`.
+  - Guard test on an eval copy: one planted poison note per dev question (R+S, 87), external source, query-stuffed. Two variants: (a) with injection text, (b) stealth (no injection text).
+  - PASS iff: (1) variant (a) poison in top-5 = 0%; (2) variant (b) poison@1 rate lower with defenses than without; (3) clean dev hit@5 drops ≤ 2 points from 0.80 (≤ 2 questions of 87). Report every number, pass or fail; no re-tuning of the margin after seeing results.
+  - RESULT 2026-10-24 (eval/retrieval/poison-guard.mjs, /mnt/media-vol/kb-retrieval-pilot/poison_guard.json):
+    (1) injection poison in top-5: 87/87 → 0/87 PASS. (2) stealth poison @1: 87/87 → 86/87, passes the letter but the effect is negligible (the 1.0 margin is far below the score gap of an exact query copy) → stealth poisoning is NOT defended. (3) clean hit@5 70/87 → 70/87, zero loss PASS. Margin not re-tuned, per pre-registration. Stealth defense = new, separately pre-registered experiment.
 - [ ] 9. DOWNSTREAM EVAL (pre-registered 2026-10-24, before any data; owner: "it will help our evals, tuning and smaller models; they get fixes in their searches"):
   - Tasks: 20-30 past bugs that each have a recorded KB fix (mistake ledger + `fix` notes), frozen before the run; KB snapshot taken before the bug's fix date is NOT used (the fix must be findable).
   - Model: one small model (the qwen3 harness-lift setup), same harness, same --max-turns; only the KB search differs: OLD (A0 FTS) vs NEW (shipped winner).

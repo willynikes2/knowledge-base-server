@@ -1,6 +1,7 @@
 import { generateEmbedding, cosineSimilarity, bufferToEmbedding } from './embed.js';
 import { getDb, searchDocuments } from '../db.js';
 import { isSensitive } from '../sensitivity.js';
+import { applyTrust } from '../trust.js';
 
 // Retrieval measured in the 2026-10-24 grid (KB "KB retrieval upgrade eval RESULT"): RRF of FTS + semantic,
 // then a local MiniLM-L6 cross-encoder over the top 30, beat FTS on dev and held-out questions.
@@ -96,8 +97,9 @@ export async function hybridSearch(query, { limit = 10, project, type } = {}, de
   const fts = deps.fts || ((q, n) => searchDocuments(q, n));
   const semantic = deps.semantic || ((q, o) => semanticSearch(q, o));
   const rerank = deps.rerank || defaultRerank;
-  const getDoc = deps.getDoc || ((id) => getDb().prepare('SELECT id, title, content, tags FROM documents WHERE id = ?').get(id));
+  const getDoc = deps.getDoc || ((id) => getDb().prepare('SELECT id, title, content, tags, source, doc_type FROM documents WHERE id = ?').get(id));
   const rerankOn = deps.rerankOn ?? (process.env.KB_RERANK || 'on') !== 'off';
+  const trustOn = deps.trustOn ?? (process.env.KB_TRUST || 'on') !== 'off';
 
   const ftsRows = fts(query, POOL).map(r => ({ ...r, retrieved_by: 'fts' }));
   let semRows = [];
@@ -125,6 +127,8 @@ export async function hybridSearch(query, { limit = 10, project, type } = {}, de
     }
   }
 
+  if (trustOn) ranked = applyTrust(ranked, getDoc);
+
   return ranked.slice(0, limit).map(r => ({ ...r, retrieval }));
 }
 
@@ -133,7 +137,10 @@ let localSearch = false;
 export function setLocalSearch(on) { localSearch = on; }
 
 function ftsOnly(query, limit) {
-  return searchDocuments(query, limit).map(r => ({ ...r, retrieved_by: 'fts', retrieval: 'fts-fallback' }));
+  const getDoc = (id) => getDb().prepare('SELECT id, title, content, tags, source, doc_type FROM documents WHERE id = ?').get(id);
+  const rows = searchDocuments(query, Math.max(limit, POOL)).map(r => ({ ...r, retrieved_by: 'fts', retrieval: 'fts-fallback' }));
+  const ranked = (process.env.KB_TRUST || 'on') !== 'off' ? applyTrust(rows, getDoc) : rows;
+  return ranked.slice(0, limit);
 }
 
 /**
