@@ -485,6 +485,27 @@ export function getToolDefinitions() {
     },
 
     {
+      name: 'kb_search_code',
+      description: 'Find code: searches the indexed source of our repos (knowledge-base-server, presient-harness-pack, invisible-arr) by meaning and keywords. Ask "where is the code that does X". Returns file path, symbol and line range for each match.',
+      schema: {
+        query: z.string().describe('What the code does, or names you remember'),
+        limit: z.number().optional().default(10).describe('Maximum number of results to return'),
+      },
+      handler: async ({ query, limit }) => {
+        try {
+          const { smartCodeSearch } = await import('./code/search.js');
+          const results = (await smartCodeSearch(query, { limit })).map(r => ({
+            title: r.title, file_path: r.file_path, symbol: r.symbol, lines: `${r.start_line}-${r.end_line}`,
+            snippet: r.snippet, retrieval: r.retrieval,
+          }));
+          return { content: [{ type: 'text', text: JSON.stringify(results, null, 2) }] };
+        } catch (err) {
+          return { content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true };
+        }
+      },
+    },
+
+    {
       name: 'kb_search_smart',
       description: 'Smart search combining keyword matching and semantic similarity. Better than kb_search for conceptual queries like "how do we handle authentication" vs exact keyword matches.',
       schema: {

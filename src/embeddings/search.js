@@ -135,6 +135,7 @@ export async function hybridSearch(query, { limit = 10, project, type } = {}, de
 // Only the long-running KB server loads the models (one copy, ~370 MB). Agent-spawned MCP processes call it.
 let localSearch = false;
 export function setLocalSearch(on) { localSearch = on; }
+export function isLocalSearch() { return localSearch; }
 
 function ftsOnly(query, limit) {
   const getDoc = (id) => getDb().prepare('SELECT id, title, content, tags, source, doc_type FROM documents WHERE id = ?').get(id);

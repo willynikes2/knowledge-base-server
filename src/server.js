@@ -196,6 +196,10 @@ export async function start() {
       const { startEmbeddingLoop } = await import('./embeddings/backfill.js');
       startEmbeddingLoop();
     }
+    if ((process.env.KB_CODE_INDEX || 'on') !== 'off') {
+      const { startCodeIndexLoop } = await import('./code/indexer.js');
+      startCodeIndexLoop();
+    }
   });
 
   // Graceful shutdown: close HTTP server, wait for in-flight requests, then exit
