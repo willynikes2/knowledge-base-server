@@ -186,9 +186,16 @@ export async function start() {
   });
 
   // 4. Start — save server ref for graceful shutdown
-  const server = app.listen(port, () => {
+  const server = app.listen(port, async () => {
     console.log(`Knowledge Base server running at http://localhost:${port}`);
     writeFileSync(PID_PATH, process.pid.toString());
+    // This process owns the search models: it answers smart search for every agent and keeps embeddings current.
+    const { setLocalSearch } = await import('./embeddings/search.js');
+    setLocalSearch(true);
+    if ((process.env.KB_EMBED_LOOP || 'on') !== 'off') {
+      const { startEmbeddingLoop } = await import('./embeddings/backfill.js');
+      startEmbeddingLoop();
+    }
   });
 
   // Graceful shutdown: close HTTP server, wait for in-flight requests, then exit

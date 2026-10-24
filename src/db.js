@@ -116,6 +116,18 @@ function initSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_embeddings_doc ON embeddings(document_id);
     CREATE INDEX IF NOT EXISTS idx_embeddings_vault ON embeddings(vault_path);
   `);
+
+  // One embedding per (document, chunk), so re-embedding replaces instead of piling up. Older installs could hold
+  // duplicates (the vault indexer used INSERT OR REPLACE with no unique key): keep the newest before indexing.
+  const hasUnique = db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_embeddings_doc_chunk'").get();
+  if (!hasUnique) {
+    db.exec(`
+      DELETE FROM embeddings WHERE id NOT IN (
+        SELECT MAX(id) FROM embeddings GROUP BY document_id, chunk_index
+      );
+      CREATE UNIQUE INDEX idx_embeddings_doc_chunk ON embeddings(document_id, chunk_index);
+    `);
+  }
 }
 
 export { initSchema, getDb };

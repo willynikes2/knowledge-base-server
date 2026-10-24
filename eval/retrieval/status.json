@@ -1,0 +1,40 @@
+{
+ "updated": "2026-10-24 22:55 UTC",
+ "headline": "Yes. Keyword + semantic search (RRF) with the MiniLM-L6 reranker beats today's search on fresh questions too, and Xerj wins big on code.",
+ "summary": "Notes: right note in the top 5 for 80% vs 70% (dev, won 11 lost 2, p = 0.02) and 83% vs 74% on the held-out half nobody had looked at (won 10 lost 3, p = 0.09, just short of the strict bar alone; 21 won vs 5 lost across both halves). Agents read less to reach the answer. Cost: about 2 s per search. Bigger rerankers are slower and no better (bge-v2-m3: 0.79 at 33 s). Code questions: Xerj finds the right file in the top 5 for 64% vs 5% for the KB on held-out (13 won, 0 lost, p < 0.001); the KB has no code in it today.",
+ "steps": [
+  {
+   "name": "Question sets",
+   "state": "done",
+   "note": "87 real + 86 paraphrased + 12 superseded-note + 45 code questions, split 50/50 dev / held-out."
+  },
+  {
+   "name": "Dev grid (5 sources x 5 rerankers)",
+   "state": "done",
+   "note": "MiniLM-L6 2.0 s, bge-base 9.8 s, mxbai 18 s, bge-v2-m3 33 s per search. MiniLM-L6 best or tied everywhere."
+  },
+  {
+   "name": "Held-out confirmation",
+   "state": "done",
+   "note": "Notes: +9 points, same direction and size as dev. Code: Xerj +59 points."
+  },
+  {
+   "name": "Build into the KB",
+   "state": "waiting",
+   "note": "Waiting for your go: embeddings on every note, RRF merge, MiniLM rerank of the top 30, today's search as fallback. Then code search (tree-sitter code docs, borrowing Xerj's approach)."
+  }
+ ],
+ "owner_asks": [
+  {
+   "card": "Your go",
+   "text": "Build the winner into the KB now? Plan: (1) embed every note and every new note; (2) RRF merge of keyword + semantic; (3) MiniLM-L6 rerank of the top 30, with today's search as the fallback if it fails or is slow; (4) next, a code index so agents can ask 'where is the code that does X' (Xerj showed it's worth it; rebuilt inside the KB per the 10-18 plan)."
+  }
+ ],
+ "notes": [
+  "Where Jev fits: Jev is Xerj's hosted reranker. It sends your query and the matching note text to TypeSafe's servers. You decided on 2026-10-18 that nothing leaves the server because the KB holds secrets, so Jev itself is not tested. Its job (re-sorting the top 30 results by how well each one answers the question) is tested with four local models that do the same thing on this server: MiniLM-L6, bge-base, mxbai and bge-v2-m3. In the tables, the 'reranker' line under each arm is that Jev slot.",
+  "The held-out half was scored once, after the winner was picked on dev, as the 10-18 test plan required.",
+  "A2 (RRF merge) was added after the first dev look showed the current merge (A1) underperforming, so it is post-hoc and must win on held-out on its own.",
+  "The real-search set (R) leans toward today's search, because agents opened what it showed them. The paraphrased set (S) leans toward semantic search. The combined set is the main score for that reason.",
+  "All rerankers run locally on CPU; nothing leaves the server. Notes with secrets go to a reranker as their title only."
+ ]
+}

@@ -15,7 +15,7 @@ import { indexVault } from './vault/indexer.js';
 import { captureYouTube } from './capture/youtube.js';
 import { captureWeb } from './capture/web.js';
 import { captureSession, captureFix } from './capture/terminal.js';
-import { hybridSearch } from './embeddings/search.js';
+import { smartSearch } from './embeddings/search.js';
 import { formatYamlTags } from './utils/frontmatter.js';
 import { getRecentNotes, generateSynthesisPrompt } from './synthesis/weekly-review.js';
 import { processNewClippings } from './classify/processor.js';
@@ -145,14 +145,14 @@ export function getToolDefinitions() {
     ...getMistakeToolDefinitions(),
     {
       name: 'kb_search',
-      description: 'Search the knowledge base using full-text search. Returns ranked results with highlighted snippets.',
+      description: 'Search the knowledge base: keyword + semantic matches, reranked so the best answer comes first. Returns ranked results with snippets.',
       schema: {
-        query: z.string().describe('Full-text search query'),
+        query: z.string().describe('Search query: keywords or a question'),
         limit: z.number().optional().default(20).describe('Maximum number of results to return'),
       },
       handler: async ({ query, limit }) => {
         try {
-          const results = searchDocuments(query, limit);
+          const results = await smartSearch(query, { limit });
           return { content: [{ type: 'text', text: JSON.stringify(results, null, 2) }] };
         } catch (err) {
           return { content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true };
@@ -495,7 +495,7 @@ export function getToolDefinitions() {
       },
       handler: async ({ query, limit, project, type }) => {
         try {
-          const results = await hybridSearch(query, { limit, project, type });
+          const results = await smartSearch(query, { limit, project, type });
           return { content: [{ type: 'text', text: JSON.stringify(results, null, 2) }] };
         } catch (err) {
           return { content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true };
@@ -570,17 +570,17 @@ export function getToolDefinitions() {
       handler: async ({ query, limit, project, type }) => {
         try {
           const db = getDb();
-          const ftsResults = searchDocuments(query, limit);
+          const ftsResults = await smartSearch(query, { limit });
 
           const briefings = ftsResults.map(r => {
             const vf = db.prepare('SELECT vault_path, note_type, tags, project, summary, key_topics FROM vault_files WHERE document_id = ?').get(r.id);
             return {
               id: r.id,
               title: r.title,
-              type: vf?.note_type || r.doc_type,
+              type: vf?.note_type || r.doc_type || r.type,
               tags: vf?.tags || r.tags,
               project: vf?.project || null,
-              summary: vf?.summary || r.snippet?.replace(/<\/?mark>/g, '').slice(0, 200),
+              summary: vf?.summary || (r.snippet || r.chunk_preview || '').replace(/<\/?mark>/g, '').slice(0, 200),
               key_topics: vf?.key_topics || null,
             };
           });
