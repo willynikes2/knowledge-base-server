@@ -11,7 +11,7 @@ import { codeSearch } from '../../src/code/search.js';
 const pilot = process.argv[2] || '/mnt/media-vol/kb-retrieval-pilot';
 const split = process.argv[3] || 'dev';
 const P = (f) => join(pilot, f);
-const dbPath = P('code_eval3.db'); // fresh copy: code lives in code_* tables, never in documents
+const dbPath = P('code_eval4.db'); // fresh copy: code lives in code_* tables, never in documents
 if (!existsSync(dbPath)) copyFileSync(P('kb_eval.db'), dbPath);
 const db = new Database(dbPath);
 setDbForTesting(db);

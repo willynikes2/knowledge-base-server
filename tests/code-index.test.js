@@ -28,9 +28,21 @@ describe('eligible', () => {
     assert.ok(!eligible('docker-compose.yml'), 'config formats are not indexed');
     assert.ok(!eligible('schema.sql'));
   });
+  it('flags credential literals in every common shape and leaves lookups alone', () => {
+    for (const t of ['DB_PASSWORD = "hunter2hunter"', '"api_key": "abcdef123456"', 'export TOKEN=abcd1234efgh',
+      'X_API_KEY=supersecretvalue', 'auth: "Basic dXNlcjpwYXNzd29yZA=="', 'client_secret="0123456789ab"']) {
+      assert.ok(looksSecret(t), `should flag: ${t}`);
+    }
+    for (const t of ['password = os.environ.get(name)', 'token = request.headers.get(x)', 'const apiKey = process.env.KB_API_KEY_CLAUDE;',
+      'secret = settings.secret_key', 'export TOKEN=${TOKEN_FROM_VAULT}', 'auth = make_auth(user)',
+      'const tokenizer = AutoTokenizer.from_pretrained(id)']) {
+      assert.ok(!looksSecret(t), `should not flag: ${t}`);
+    }
+  });
   it('flags DSN credentials and password assignments', () => {
     assert.ok(looksSecret('DB = "postgres://app:hunter22@db:5432/x"'));
-    assert.ok(looksSecret('password: s3cretvalue'));
+    assert.ok(looksSecret('password: "s3cretvalue"'), 'quoted literal in an object/dict');
+    assert.ok(!looksSecret('password: s3cretVar'), 'unquoted word after ":" in code is a variable (YAML is not indexed)');
     assert.ok(!looksSecret('password = os.environ.get(name)'), 'a variable reference is not a secret');
     assert.ok(!looksSecret('def rotate(user):\n    return user'));
   });

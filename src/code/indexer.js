@@ -34,13 +34,31 @@ const MAX_BYTES = 1024 * 1024;
 // Secret shapes for code: the strong patterns shared with notes (vendor keys, private keys, bearer tokens),
 // plus DSN userinfo and credential names assigned a QUOTED literal. Variable lookups such as
 // `password = os.environ.get(name)` are ordinary code and must not hide a whole file.
-const CODE_SECRET = [
-  /[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i,                                                   // scheme://user:pass@
-  /\b(password|passwd|pwd|secret|token|api[_-]?key|apikey)\b\s*[:=]\s*["'][^"'\s${}<>]{8,}["']/i,   // name = "literal"
-  /^\s*(password|passwd|pwd)\s*:\s*[^\s"'${}<>()]{4,}\s*$/im,                                      // YAML password: literal
-];
+const DSN_USERINFO = /[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i; // scheme://user:pass@host
+const BASIC_AUTH = /\bBasic\s+[A-Za-z0-9+/]{12,}={0,2}/;             // Authorization: Basic <base64 user:pass>
+
+// name (any prefix like DB_ / "x-"), optional quotes around it, then = or : and a value of 8+ chars.
+const CRED_ASSIGN = /(?:^|[^A-Za-z0-9])["']?((?:[A-Za-z0-9]*[_-])?(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|auth|x-api-key))["']?\W{0,4}?[:=]\s*(["'`]?)([^\s"'`,;)}\]]{8,})/gi;
+const SHELL_ASSIGN = /^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_]*=/; // NAME=value on its own line: value is a literal
+
+// A right-hand side that reads a value instead of holding one: identifiers, member/call/index access,
+// env lookups, template or shell substitutions.
+function isLookup(rhs, line) {
+  if (/^[$`]|^\$\{|^\$\(/.test(rhs)) return true;
+  if (SHELL_ASSIGN.test(line)) return false;
+  return /^[A-Za-z_$][\w$]*([.(\[]|$)/.test(rhs);
+}
+
 export function looksSecret(text) {
-  return hasStrongSecret(text) || CODE_SECRET.some((re) => re.test(text));
+  if (hasStrongSecret(text) || DSN_USERINFO.test(text) || BASIC_AUTH.test(text)) return true;
+  for (const line of String(text).split('\n')) {
+    for (const m of line.matchAll(CRED_ASSIGN)) {
+      const quoted = m[2] !== '';
+      const rhs = m[3];
+      if (quoted || !isLookup(rhs, line)) return true;
+    }
+  }
+  return false;
 }
 
 // Read only regular files whose real path stays inside the repo (never follow symlinks out of it).
