@@ -104,3 +104,8 @@ data are reported as exploratory.
   are unchanged, so E vs B still isolates retrieval (both enforced) and E vs A measures the full system.
   Verified with a mock that skips searching (B/E bounced 5/5 then searched; A/C/D 0) and the normal mock
   (0 bounces). A second pilot on the same 25 pilot items checks it before the confirmatory run.
+- **Owner decisions before the confirmatory run (2026-10-26).** Second pilot (125 runs, $0.0267, 0 infra
+  errors): A 1/21, B 7/21, C 4/21, D 1/21, E 8/21 answerable correct; B and E searched 21/21; saturation
+  rule did not fire. Approved: confirmatory run with a $1 hard cap (runner --budget 1 plus the credit
+  watchdog), AND the optional second pass (`--reps 2`, reps run outermost so pass 1 completes first).
+  Primary tests use rep 1 rows only, as frozen; rep 2 is used only for always-correct vs correct-once.
