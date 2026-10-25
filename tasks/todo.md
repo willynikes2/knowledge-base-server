@@ -86,3 +86,14 @@ Noise: run each arm 3×, confirm determinism; question-sampling noise via paired
   - READING: the read rule is the lever that reached answers (significant on new search); with it, new search answers fully in 44% of runs vs 13% for old search without it. New vs old under the same rule leans to new (5-1) but 25 questions cannot settle it.
   - Analysis: per question × arm, facts_ok majority over 3 reps (≥ 2/3). Primary: exact two-sided paired (McNemar) test across questions, NEW vs OLD. Secondary, reported separately: gold_retrieved majority. Infra-error runs re-run once at the end; still failing → majority over the reps that completed, reported.
 - [ ] 10. Live check after install: re-harvest real agent kb_search -> kb_read pairs from transcripts for 2 weeks after deploy; compare rank of the opened doc and wrong-doc reads vs the pre-install harvest (harvest.json, 2026-10-24).
+
+## Step 15 — Presient proving study: KB × harness reliability (spec KB 4377, handoff KB 4379). Owner go 2026-10-25 for FREE prep only; no paid call until the owner sees the pilot cost.
+Lessons applied: KB 3829 (every criterion must be able to fail; keep evidence), KB 3548/3183 (pilot must show headroom, not saturation), KB 3515 (grader/aggregator fails loudly on an unparseable verdict, never defaults), KB 3183 (hard $ cap via credit_watchdog), KB 4350 (the 25 discordant questions are NOT reusable).
+- [ ] 15.1 Frozen corpus snapshot of the KB (copy of kb.db + code index) for every arm; sha256 recorded.
+- [ ] 15.2 Source pool: internal, non-sensitive notes + allow-listed code, EXCLUDING every gold id used in R/S/T/K, the 25 downstream questions and the pilot; stratified by task type.
+- [ ] 15.3 Question set: 300 distinct held-out tasks (240 answerable, 60 unanswerable), strata = fact, workflow, multi-hop, supersession, code location, abstention; gold = answer + key facts + source ids/ranges. Authored by one agent, blind-verified by another; question text must not copy gold text.
+- [ ] 15.4 Arms A-E frozen configs (same model, provider pin, top-k, turn/token budgets): A bare, B old FTS + harness, C new + no harness rule, D harness without KB, E new + harness. Harness identical in B and E.
+- [ ] 15.5 Runner (extends downstream-eval.mjs), read-compliance logs, mock-model dry run with zero API calls.
+- [ ] 15.6 Grader: deterministic key-fact + code-location checks; blind LLM judge only where needed, validated on a labelled subset; fails loudly on unparseable output.
+- [ ] 15.7 Power simulation (paired, task-clustered) + reporting code; prereg doc written and committed BEFORE any paid call.
+- [ ] 15.8 Pilot plan: 20-30 separate non-confirmatory tasks, cost/run measured, saturation check; budget gate + credit_watchdog cap -> owner go.
