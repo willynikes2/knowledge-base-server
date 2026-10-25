@@ -95,3 +95,12 @@ kept with the result (Engram). The case study links the result only after this a
 ## Deviations
 Any change after freeze is logged here with date and reason; changes made after seeing any confirmatory
 data are reported as exploratory.
+- **Deviation 1 (2026-10-26, after the pilot, before any confirmatory data; owner decision).** Pilot
+  (125 runs, $0.0144, 0 infra errors): answerable correct A 1/21, B 1/21, C 2/21, D 0/21, E 3/21; E
+  searched on only 6/21 answerable items and said UNKNOWN on 17/21, so the prompt-only harness measured
+  whether the model obeys rule (1), not retrieval. The saturation rule did not fire (E 14% > 5%). Change:
+  in B and E only, the runner ENFORCES rule (1): a final answer (UNKNOWN included) given before any search
+  is sent back once with a fixed message (ENFORCE in run.mjs); the run row records `bounced`. A, C and D
+  are unchanged, so E vs B still isolates retrieval (both enforced) and E vs A measures the full system.
+  Verified with a mock that skips searching (B/E bounced 5/5 then searched; A/C/D 0) and the normal mock
+  (0 bounces). A second pilot on the same 25 pilot items checks it before the confirmatory run.

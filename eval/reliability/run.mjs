@@ -65,12 +65,15 @@ const NEUTRAL_KB = ' You may use the knowledge-base tools.';
 const HARNESS = ' Rules: (1) Search before answering. (2) Open the most relevant result with kb_read (or inspect the code match) and answer ONLY from what it says. (3) Cite the note id or file path and lines you used. (4) If the evidence does not contain the answer, reply exactly UNKNOWN.';
 const HARNESS_NO_KB = ' Rules: (1) Answer only what you actually know. (2) Do not guess. (3) If you are not sure, reply exactly UNKNOWN.';
 const BARE = ' If you do not know, reply exactly UNKNOWN.';
+// Deviation 1 (2026-10-26, after the pilot, before any confirmatory data): the pilot model ignored rule (1) in 15/21
+// E runs, so B and E ENFORCE it: a final answer before any search is sent back once with this message.
+const ENFORCE = 'Rule 1: search before answering. Call kb_search or kb_search_code now, then answer only from what you find, or reply exactly UNKNOWN.';
 const ARM = {
   A: { tools: false, system: BASE + BARE },
-  B: { tools: true, system: BASE + HARNESS },
+  B: { tools: true, enforce: true, system: BASE + HARNESS },
   C: { tools: true, system: BASE + NEUTRAL_KB + BARE },
   D: { tools: false, system: BASE + HARNESS_NO_KB },
-  E: { tools: true, system: BASE + HARNESS },
+  E: { tools: true, enforce: true, system: BASE + HARNESS },
 };
 
 // ---- model ----
@@ -98,6 +101,7 @@ function mockChat(messages, tools) {
   const user = messages.find(m => m.role === 'user').content;
   const done = (content) => ({ choices: [{ message: { content } }], usage: { cost: 0, total_tokens: 0 } });
   if (!tools) return done('UNKNOWN');
+  if (process.env.MOCK_LAZY && last.role === 'user' && last.content === user) return done('UNKNOWN'); // a model that skips searching
   if (last.role === 'user') return { choices: [{ message: { content: '', tool_calls: [{ id: 't1', function: { name: /code|function|where is/i.test(user) ? 'kb_search_code' : 'kb_search', arguments: JSON.stringify({ query: user }) } }] } }], usage: { cost: 0 } };
   const out = JSON.parse(last.content);
   if (Array.isArray(out) && out[0]?.id && !messages.some(m => m.tool_calls?.some(c => c.function.name === 'kb_read'))) {
@@ -115,13 +119,16 @@ async function runOne(q, arm) {
   const seenFiles = [];
   const reads = [];
   const searches = [];
-  let cost = 0; let tokens = 0; let answer = ''; let turns = 0;
+  let cost = 0; let tokens = 0; let answer = ''; let turns = 0; let bounced = false;
   for (; turns < MAX_TURNS; turns++) {
     const body = await chat(messages, cfg.tools ? KB_TOOLS : null);
     cost += body.usage?.cost || 0; tokens += body.usage?.total_tokens || 0;
     const msg = body.choices[0].message;
     messages.push({ role: 'assistant', content: msg.content || '', tool_calls: msg.tool_calls });
-    if (!msg.tool_calls?.length) { answer = msg.content || ''; turns++; break; }
+    if (!msg.tool_calls?.length) {
+      if (cfg.enforce && !searches.length && !bounced) { bounced = true; messages.push({ role: 'user', content: ENFORCE }); continue; }
+      answer = msg.content || ''; turns++; break;
+    }
     for (const call of msg.tool_calls) {
       let args = {};
       try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* empty */ }
@@ -133,7 +140,7 @@ async function runOne(q, arm) {
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(out) });
     }
   }
-  return { answer, searches, reads, seen: [...seen], seen_files: seenFiles, turns, cost, tokens, hit_turn_cap: turns >= MAX_TURNS && !answer };
+  return { answer, searches, reads, seen: [...seen], seen_files: seenFiles, turns, cost, tokens, bounced, hit_turn_cap: turns >= MAX_TURNS && !answer };
 }
 
 // ---- schedule: reps outermost, questions shuffled per rep, arm order rotated per question ----
