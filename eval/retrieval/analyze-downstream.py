@@ -48,6 +48,25 @@ for field, label in (('facts_ok', 'PRIMARY  answer has every key fact'), ('gold_
         rs = [r for r in ok if r['arm'] == arm]
         print(f'  per run {arm}: {sum(bool(r[field]) for r in rs)}/{len(rs)}')
 
+# v3 secondary: this file vs another run (e.g. without the read rule), per arm, facts_ok majority, paired by question.
+if '--compare' in sys.argv:
+    other_rows = [json.loads(l) for l in open(sys.argv[sys.argv.index('--compare') + 1]) if l.strip()]
+    other_by = defaultdict(list)
+    for r in other_rows:
+        if not r.get('infra_error'):
+            other_by[(r['qid'], r['arm'])].append(r)
+
+    def other_majority(qid, arm):
+        rs = other_by.get((qid, arm), [])
+        return sum(bool(r['facts_ok']) for r in rs) * 2 > len(rs) if rs else None
+
+    print('\nSECONDARY this run vs --compare run, answer has every key fact (per-question majority)')
+    for arm in ('old', 'new'):
+        both = [q for q in qids if majority(q, arm, 'facts_ok') is not None and other_majority(q, arm) is not None]
+        b = sum(1 for q in both if majority(q, arm, 'facts_ok') and not other_majority(q, arm))
+        c = sum(1 for q in both if other_majority(q, arm) and not majority(q, arm, 'facts_ok'))
+        print(f'  {arm}: this {sum(majority(q, arm, "facts_ok") for q in both)}/{len(both)} vs other {sum(other_majority(q, arm) for q in both)}/{len(both)}; this won {b}, other won {c}, exact p = {exact_mcnemar(b, c):.3f}')
+
 # Descriptive only: tool use.
 for arm in ('old', 'new'):
     rs = [r for r in ok if r['arm'] == arm]

@@ -58,7 +58,9 @@ const TOOLS = [
   { type: 'function', function: { name: 'kb_search', description: 'Search the knowledge base. Returns up to 5 notes (id, title, snippet).', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } } },
   { type: 'function', function: { name: 'kb_read', description: 'Read one knowledge-base note by id.', parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } } },
 ];
-const SYSTEM = 'You answer questions about the owner\'s projects using the knowledge-base tools. Search, read the most relevant note, then answer concisely with the specific details from the note (names, commands, values, numbers). If you cannot find it, say so.';
+const SYSTEM = 'You answer questions about the owner\'s projects using the knowledge-base tools. Search, read the most relevant note, then answer concisely with the specific details from the note (names, commands, values, numbers). If you cannot find it, say so.'
+  // v3 (tasks/todo.md step 9): the one harness change under test.
+  + (argv.includes('--read-rule') ? ' Before answering, always call kb_read on the most relevant search result and answer from the full note.' : '');
 
 class CreditExhausted extends Error {}
 
