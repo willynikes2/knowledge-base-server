@@ -29,9 +29,19 @@ def is_unknown(answer):
     return answer.strip().strip('.').upper() == 'UNKNOWN'
 
 
+def contains(low, alt):
+    """Substring match, except a number never matches inside a longer number ($35 is not in $350, 0.28 not in 0.284)."""
+    pat = re.escape(alt)
+    if alt[:1].isdigit():
+        pat = r'(?<![\d.,])' + pat
+    if alt[-1:].isdigit():
+        pat += r'(?![\d]|[.,]\d)'
+    return re.search(pat, low) is not None
+
+
 def facts_ok(answer, facts):
     low = answer.lower()
-    return all(any(alt.strip().lower() in low for alt in f.split('|')) for f in facts)
+    return all(any(contains(low, alt.strip().lower()) for alt in f.split('|')) for f in facts)
 
 
 def code_ok(answer, code):

@@ -21,6 +21,19 @@ class ScoreTest(unittest.TestCase):
         self.assertTrue(r['abstained']); self.assertFalse(r['false_confident'])
         self.assertTrue(S.score(FACT, {'answer': 'About half the time.'})['false_confident'])
 
+    def test_numbers_do_not_match_inside_longer_numbers(self):
+        q = {**FACT, 'key_facts': ['$35|35 a month']}
+        self.assertTrue(S.score(q, {'answer': 'It costs $35.'})['correct'])
+        self.assertTrue(S.score(q, {'answer': 'It costs $35/month.'})['correct'])
+        self.assertFalse(S.score(q, {'answer': 'It costs $350.'})['correct'])
+        self.assertFalse(S.score(q, {'answer': 'It costs $135.'})['correct'])
+        q = {**FACT, 'key_facts': ['0.28']}
+        self.assertTrue(S.score(q, {'answer': 'Spearman was 0.28.'})['correct'])
+        self.assertFalse(S.score(q, {'answer': 'Spearman was 0.284.'})['correct'])
+        q = {**FACT, 'key_facts': ['1h']}
+        self.assertTrue(S.score(q, {'answer': 'every 1h'})['correct'])
+        self.assertFalse(S.score(q, {'answer': 'every 11h'})['correct'])
+
     def test_code(self):
         self.assertTrue(S.score(CODE, {'answer': 'src/embeddings/search.js, hybridSearch'})['correct'])
         self.assertTrue(S.score(CODE, {'answer': 'search.js lines 100-120'})['correct'])
