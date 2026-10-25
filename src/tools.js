@@ -25,6 +25,18 @@ import { getBusToolDefinitions } from './bus/tools.js';
 import { getMistakeToolDefinitions } from './mistakes/tools.js';
 import { resolveUnder } from './safe-path.js';
 
+// Remote MCP clients (ChatGPT's connector) send numbers as strings and null for optional fields they
+// leave unset; the SDK validates against these schemas before a handler runs, so strict fields turn
+// those calls into errors. These accept both while tools/list still advertises a plain schema.
+const NUMERIC = /^\s*-?\d+(\.\d+)?\s*$/;
+const asNumber = () => z.union([z.number(), z.string().regex(NUMERIC).transform(Number)]);
+const optNumber = (fallback, description) =>
+  asNumber().nullable().optional().describe(description).transform(v => v ?? fallback);
+const optBoolean = (fallback, description) =>
+  z.boolean().nullable().optional().describe(description).transform(v => v ?? fallback);
+const optString = (description) =>
+  z.string().nullable().optional().describe(description).transform(v => v ?? undefined);
+
 const ADMIN_ONLY_TOOLS = new Set([
   'kb_classify',
   'kb_promote',
@@ -149,7 +161,7 @@ export function getToolDefinitions() {
       description: 'Search the knowledge base: keyword + semantic matches, reranked so the best answer comes first. Returns ranked results with snippets.',
       schema: {
         query: z.string().describe('Search query: keywords or a question'),
-        limit: z.number().optional().default(20).describe('Maximum number of results to return'),
+        limit: optNumber(20, 'Maximum number of results to return'),
       },
       handler: async ({ query, limit }) => {
         try {
@@ -165,9 +177,9 @@ export function getToolDefinitions() {
       name: 'kb_list',
       description: 'List documents in the knowledge base, optionally filtered by type or tag.',
       schema: {
-        type: z.string().optional().describe('Filter by document type (e.g. text, markdown, code, pdf)'),
-        tag: z.string().optional().describe('Filter by tag'),
-        limit: z.number().optional().default(50).describe('Maximum number of results to return'),
+        type: optString('Filter by document type (e.g. text, markdown, code, pdf)'),
+        tag: optString('Filter by tag'),
+        limit: optNumber(50, 'Maximum number of results to return'),
       },
       handler: async ({ type, tag, limit }) => {
         try {
@@ -183,8 +195,8 @@ export function getToolDefinitions() {
       name: 'kb_read',
       description: 'Read the full content of a specific document by its ID. Notes holding credentials come back with the body withheld unless reveal_sensitive is true.',
       schema: {
-        id: z.number().describe('Document ID'),
-        reveal_sensitive: z.boolean().optional().default(false).describe('Return the body of a sensitive note (credentials). Only when the task needs it.'),
+        id: asNumber().describe('Document ID'),
+        reveal_sensitive: optBoolean(false, 'Return the body of a sensitive note (credentials). Only when the task needs it.'),
       },
       handler: async ({ id, reveal_sensitive }) => {
         try {
@@ -492,7 +504,7 @@ export function getToolDefinitions() {
       description: 'Find code: searches the indexed source of our repos (knowledge-base-server, presient-harness-pack, invisible-arr) by meaning and keywords. Ask "where is the code that does X". Returns file path, symbol and line range for each match.',
       schema: {
         query: z.string().describe('What the code does, or names you remember'),
-        limit: z.number().optional().default(10).describe('Maximum number of results to return'),
+        limit: optNumber(10, 'Maximum number of results to return'),
       },
       handler: async ({ query, limit }) => {
         try {
@@ -513,9 +525,9 @@ export function getToolDefinitions() {
       description: 'Smart search combining keyword matching and semantic similarity. Better than kb_search for conceptual queries like "how do we handle authentication" vs exact keyword matches.',
       schema: {
         query: z.string().describe('Search query — can be a question or topic'),
-        limit: z.number().optional().default(10),
-        project: z.string().optional().describe('Filter by project'),
-        type: z.string().optional().describe('Filter by note type'),
+        limit: optNumber(10, 'Maximum number of results to return'),
+        project: optString('Filter by project'),
+        type: optString('Filter by note type'),
       },
       handler: async ({ query, limit, project, type }) => {
         try {
@@ -587,9 +599,9 @@ export function getToolDefinitions() {
       description: 'Get a token-efficient briefing on a topic. Returns summaries and metadata for matching docs WITHOUT full content. Use this BEFORE kb_read to decide which docs are worth reading in full. Saves 90%+ tokens vs reading everything.',
       schema: {
         query: z.string().describe('Topic or question to get context on'),
-        limit: z.number().optional().default(15).describe('Max docs to include'),
-        project: z.string().optional().describe('Filter by project'),
-        type: z.string().optional().describe('Filter by note type'),
+        limit: optNumber(15, 'Max docs to include'),
+        project: optString('Filter by project'),
+        type: optString('Filter by note type'),
       },
       handler: async ({ query, limit, project, type }) => {
         try {
