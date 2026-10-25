@@ -1,7 +1,8 @@
 import { generateEmbedding, cosineSimilarity, bufferToEmbedding } from './embed.js';
 import { getDb, searchDocuments } from '../db.js';
-import { isSensitive } from '../sensitivity.js';
+import { isSensitive, redactResult } from '../sensitivity.js';
 import { applyTrust } from '../trust.js';
+import { getLinks, applySupersession } from '../supersession.js';
 
 // Retrieval measured in the 2026-10-24 grid (KB "KB retrieval upgrade eval RESULT"): RRF of FTS + semantic,
 // then a local MiniLM-L6 cross-encoder over the top 30, beat FTS on dev and held-out questions.
@@ -128,8 +129,14 @@ export async function hybridSearch(query, { limit = 10, project, type } = {}, de
   }
 
   if (trustOn) ranked = applyTrust(ranked, getDoc);
+  const supersedeOn = deps.supersedeOn ?? (process.env.KB_SUPERSESSION || 'on') !== 'off';
+  if (supersedeOn) {
+    const links = deps.links || getLinks();
+    const fetchDoc = (id) => getDb().prepare('SELECT id, title, doc_type, tags FROM documents WHERE id = ?').get(id);
+    ranked = applySupersession(ranked, links, fetchDoc);
+  }
 
-  return ranked.slice(0, limit).map(r => ({ ...r, retrieval }));
+  return ranked.slice(0, limit).map(r => redactResult({ ...r, retrieval }, getDoc(r.id)));
 }
 
 // Only the long-running KB server loads the models (one copy, ~370 MB). Agent-spawned MCP processes call it.
@@ -141,7 +148,7 @@ function ftsOnly(query, limit) {
   const getDoc = (id) => getDb().prepare('SELECT id, title, content, tags, source, doc_type FROM documents WHERE id = ?').get(id);
   const rows = searchDocuments(query, Math.max(limit, POOL)).map(r => ({ ...r, retrieved_by: 'fts', retrieval: 'fts-fallback' }));
   const ranked = (process.env.KB_TRUST || 'on') !== 'off' ? applyTrust(rows, getDoc) : rows;
-  return ranked.slice(0, limit);
+  return ranked.slice(0, limit).map(r => redactResult(r, getDoc(r.id)));
 }
 
 /**

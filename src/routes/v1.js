@@ -1,5 +1,6 @@
 // src/routes/v1.js
 import { Router } from 'express';
+import { withholdBody } from '../sensitivity.js';
 import { homedir } from 'os';
 import { join, resolve } from 'path';
 import { tmpdir } from 'os';
@@ -263,7 +264,9 @@ router.get('/documents/:id', (req, res) => {
     if (!doc) {
       return res.status(404).json({ error: 'Document not found' });
     }
-    res.json(doc);
+    // Sensitive bodies only on an explicit ?reveal_sensitive=true (owner 2026-10-24, D2).
+    const reveal = ['1', 'true'].includes(String(req.query.reveal_sensitive || ''));
+    res.json(reveal ? doc : withholdBody(doc));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

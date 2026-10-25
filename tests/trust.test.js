@@ -50,8 +50,12 @@ describe('applyTrust', () => {
   it('demotes external notes by the margin but keeps a clearly better one ahead', () => {
     const out = applyTrust([{ id: 2, rerank_score: 3.0 }, { id: 1, rerank_score: 2.5 }], getDoc);
     assert.deepStrictEqual(out.map(r => r.id), [1, 2], '3.0 - 1.0 < 2.5');
-    const out2 = applyTrust([{ id: 2, rerank_score: 4.0 }, { id: 1, rerank_score: 2.5 }], getDoc);
+    const out2 = applyTrust([{ id: 2, rerank_score: 4.0 }, { id: 1, rerank_score: 2.5 }], getDoc, { policy: 'none' });
     assert.deepStrictEqual(out2.map(r => r.id), [2, 1], '4.0 - 1.0 > 2.5');
+  });
+  it('by default (p2) an external note never takes #1 while an internal one is in the pool', () => {
+    const out = applyTrust([{ id: 2, rerank_score: 4.0 }, { id: 1, rerank_score: 2.5 }], getDoc);
+    assert.deepStrictEqual(out.map(r => r.id), [1, 2]);
   });
   it('labels internal research about injections but does not quarantine it', () => {
     const out = applyTrust([{ id: 4, rerank_score: 5 }, { id: 1, rerank_score: 1 }], getDoc);

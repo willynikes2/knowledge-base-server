@@ -26,7 +26,7 @@ describe('hybridSearch', () => {
 
   it('reranks the fused pool with the reranker scores', async () => {
     const rerank = async (q, passages) => passages.map(p => (p.startsWith('TorBox') ? 5 : 1));
-    const out = await hybridSearch('torbox', { limit: 5 }, { fts, semantic, rerank, getDoc, rerankOn: true });
+    const out = await hybridSearch('torbox', { limit: 5 }, { fts, semantic, rerank, getDoc, rerankOn: true, supersedeOn: false, supersedeOn: false });
     assert.deepStrictEqual(out.map(r => r.id), [1, 2]);
     assert.strictEqual(out[0].retrieval, 'rrf+rerank');
     assert.strictEqual(out[0].snippet, 's1'); // FTS fields survive the merge
@@ -34,14 +34,14 @@ describe('hybridSearch', () => {
 
   it('keeps the fused order when the reranker fails', async () => {
     const rerank = async () => { throw new Error('model missing'); };
-    const out = await hybridSearch('iptv', { limit: 5 }, { fts, semantic, rerank, getDoc, rerankOn: true });
+    const out = await hybridSearch('iptv', { limit: 5 }, { fts, semantic, rerank, getDoc, rerankOn: true, supersedeOn: false, supersedeOn: false });
     assert.deepStrictEqual(out.map(r => r.id), [2, 1]);
     assert.strictEqual(out[0].retrieval, 'rrf');
   });
 
   it('falls back to FTS when semantic search fails', async () => {
     const out = await hybridSearch('x', { limit: 5 }, {
-      fts, semantic: async () => { throw new Error('no embeddings'); }, getDoc, rerankOn: false,
+      fts, semantic: async () => { throw new Error('no embeddings'); }, getDoc, rerankOn: false, supersedeOn: false,
     });
     assert.deepStrictEqual(out.map(r => r.id), [1, 2]);
     assert.strictEqual(out[0].retrieval, 'fts');
@@ -52,7 +52,7 @@ describe('hybridSearch', () => {
     const rerank = async (q, passages) => { seen = passages; return passages.map(() => 0); };
     await hybridSearch('keys', { limit: 5 }, {
       fts: () => [{ id: 3, title: 'Keys' }, { id: 1, title: 'TorBox News reset' }],
-      semantic: async () => [], rerank, getDoc, rerankOn: true,
+      semantic: async () => [], rerank, getDoc, rerankOn: true, supersedeOn: false,
     });
     assert.ok(seen.includes('Keys'), 'sensitive doc is passed as its title only');
     assert.ok(!seen.some(p => p.includes('0123456789abcdef')), 'no secret text reaches the model');

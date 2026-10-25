@@ -16,6 +16,7 @@ import { captureYouTube } from './capture/youtube.js';
 import { captureWeb } from './capture/web.js';
 import { captureSession, captureFix } from './capture/terminal.js';
 import { smartSearch } from './embeddings/search.js';
+import { withholdBody } from './sensitivity.js';
 import { formatYamlTags } from './utils/frontmatter.js';
 import { getRecentNotes, generateSynthesisPrompt } from './synthesis/weekly-review.js';
 import { processNewClippings } from './classify/processor.js';
@@ -180,17 +181,19 @@ export function getToolDefinitions() {
 
     {
       name: 'kb_read',
-      description: 'Read the full content of a specific document by its ID.',
+      description: 'Read the full content of a specific document by its ID. Notes holding credentials come back with the body withheld unless reveal_sensitive is true.',
       schema: {
         id: z.number().describe('Document ID'),
+        reveal_sensitive: z.boolean().optional().default(false).describe('Return the body of a sensitive note (credentials). Only when the task needs it.'),
       },
-      handler: async ({ id }) => {
+      handler: async ({ id, reveal_sensitive }) => {
         try {
           const doc = getDocument(id);
           if (!doc) {
             return { content: [{ type: 'text', text: `Error: Document with ID ${id} not found.` }], isError: true };
           }
-          return { content: [{ type: 'text', text: JSON.stringify(doc, null, 2) }] };
+          const out = reveal_sensitive ? doc : withholdBody(doc);
+          return { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] };
         } catch (err) {
           return { content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true };
         }
@@ -601,7 +604,8 @@ export function getToolDefinitions() {
               type: vf?.note_type || r.doc_type || r.type,
               tags: vf?.tags || r.tags,
               project: vf?.project || null,
-              summary: vf?.summary || (r.snippet || r.chunk_preview || '').replace(/<\/?mark>/g, '').slice(0, 200),
+              summary: r.sensitive ? r.snippet : (vf?.summary || (r.snippet || r.chunk_preview || '').replace(/<\/?mark>/g, '').slice(0, 200)),
+              sensitive: r.sensitive || undefined,
               key_topics: vf?.key_topics || null,
             };
           });

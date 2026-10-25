@@ -22,6 +22,22 @@ export function hasStrongSecret(text) {
   return STRONG_PATTERNS.some(re => re.test(String(text || '')));
 }
 
+export const WITHHELD = '[sensitive: withheld. Read it with kb_read and reveal_sensitive: true if you need it.]';
+
+// Owner 2026-10-24 (D2): a sensitive body is returned only on an explicit request; search never shows it.
+export function withholdBody(doc) {
+  if (!doc || !isSensitive(doc)) return doc;
+  return { ...doc, content: WITHHELD, sensitive: true };
+}
+
+// Strip text fields from a search result whose document is sensitive.
+export function redactResult(row, doc) {
+  if (!doc || !isSensitive(doc)) return row;
+  const out = { ...row, sensitive: true };
+  for (const f of ['snippet', 'chunk_preview', 'summary', 'content']) if (f in out) out[f] = WITHHELD;
+  return out;
+}
+
 export function isSensitive(doc) {
   if (!doc) return false;
   const tags = String(doc.tags || '').toLowerCase().split(/[,\s]+/);
