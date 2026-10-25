@@ -3,13 +3,13 @@
 // kb_list, exports and the vault sync are untouched. Re-indexes a file only when its content changes; removes
 // chunks of deleted files; never stores a chunk that looks like it holds a secret.
 import { execFileSync } from 'child_process';
-import { readFileSync, statSync } from 'fs';
+import { readFileSync, lstatSync, realpathSync } from 'fs';
 import { createHash } from 'crypto';
-import { join, dirname } from 'path';
+import { join, dirname, sep } from 'path';
 import { fileURLToPath } from 'url';
 import { homedir } from 'os';
 import { getDb } from '../db.js';
-import { isSensitive } from '../sensitivity.js';
+import { hasStrongSecret } from '../sensitivity.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -26,9 +26,33 @@ export function codeRepos() {
   ];
 }
 
-const CODE_EXT = /\.(py|js|mjs|cjs|ts|tsx|jsx|sh|bash|sql|ya?ml|toml)$|(^|\/)Dockerfile$/;
+// Source code only: config formats (yml, toml, sql, env) often carry inline credentials, so they are not indexed.
+const CODE_EXT = /\.(py|js|mjs|cjs|ts|tsx|jsx|sh|bash)$/;
 const SKIP = /(^|\/)(\.env[^/]*|[^/]*secret[^/]*|[^/]*\.(key|pem|db|sqlite3?)|credentials[^/]*)$|(^|\/)(config|data|node_modules|\.git|\.superpowers|\.claude)\//i;
 const MAX_BYTES = 1024 * 1024;
+
+// Secret shapes for code: the strong patterns shared with notes (vendor keys, private keys, bearer tokens),
+// plus DSN userinfo and credential names assigned a QUOTED literal. Variable lookups such as
+// `password = os.environ.get(name)` are ordinary code and must not hide a whole file.
+const CODE_SECRET = [
+  /[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i,                                                   // scheme://user:pass@
+  /\b(password|passwd|pwd|secret|token|api[_-]?key|apikey)\b\s*[:=]\s*["'][^"'\s${}<>]{8,}["']/i,   // name = "literal"
+  /^\s*(password|passwd|pwd)\s*:\s*[^\s"'${}<>()]{4,}\s*$/im,                                      // YAML password: literal
+];
+export function looksSecret(text) {
+  return hasStrongSecret(text) || CODE_SECRET.some((re) => re.test(text));
+}
+
+// Read only regular files whose real path stays inside the repo (never follow symlinks out of it).
+export function readRepoFile(repoDir, rel) {
+  const abs = join(repoDir, rel);
+  const st = lstatSync(abs);
+  if (!st.isFile() || st.isSymbolicLink() || st.size > MAX_BYTES) return null;
+  const root = realpathSync(repoDir);
+  const real = realpathSync(abs);
+  if (real !== root && !real.startsWith(root + sep)) return null;
+  return readFileSync(real, 'utf8');
+}
 
 export function eligible(relPath) {
   return CODE_EXT.test(relPath) && !SKIP.test(relPath);
@@ -76,11 +100,12 @@ export function indexCode({ repos = codeRepos(), deps = {} } = {}) {
   const db = getDb();
   ensureCodeSchema(db);
   const listFiles = deps.listFiles || ((repo) => execFileSync('git', ['-C', repo.dir, 'ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean));
-  const readFile = deps.readFile || ((abs) => (statSync(abs).size > MAX_BYTES ? null : readFileSync(abs, 'utf8')));
+  const readFile = deps.readFile || ((repoDir, rel) => readRepoFile(repoDir, rel));
 
   const known = new Map(db.prepare('SELECT path, content_hash FROM code_files').all().map((r) => [r.path, r.content_hash]));
   const seen = new Set();
   const changed = [];
+  let skippedFiles = 0;
   for (const repo of repos) {
     let files;
     try { files = listFiles(repo); } catch { continue; } // repo missing: leave its index alone
@@ -88,8 +113,11 @@ export function indexCode({ repos = codeRepos(), deps = {} } = {}) {
       if (!eligible(rel)) continue;
       const path = `${repo.name}/${rel}`;
       let text;
-      try { text = readFile(join(repo.dir, rel)); } catch { continue; }
+      try { text = readFile(repo.dir, rel); } catch { continue; }
       if (text == null || text.includes('\u0000')) continue;
+      // Whole-file secret check before chunking: a secret split across a chunk boundary can't slip through.
+      // A skipped file is not 'seen', so any chunks it had are removed below.
+      if (looksSecret(text)) { skippedFiles++; continue; }
       seen.add(path);
       const hash = createHash('sha256').update(text).digest('hex');
       if (known.get(path) === hash) continue;
@@ -128,7 +156,7 @@ export function indexCode({ repos = codeRepos(), deps = {} } = {}) {
         let n = 0;
         for (const c of byPath.get(f.path) || []) {
           const content = `File: ${f.path}\nSymbol: ${c.symbol}\nLines: ${c.start}-${c.end}\n\n${c.text}`;
-          if (isSensitive({ title: f.path, content })) { skippedSensitive++; continue; }
+          if (looksSecret(content)) { skippedSensitive++; continue; } // second layer, per chunk
           insChunk.run(f.path, c.symbol, c.start, c.end, `${f.path}:${c.symbol} (L${c.start}-L${c.end})`.slice(0, 300), content);
           n++;
         }
@@ -137,7 +165,7 @@ export function indexCode({ repos = codeRepos(), deps = {} } = {}) {
       }
     })();
   }
-  return { files_changed: changed.length, files_removed: removed, chunks_written: chunksWritten, chunks_skipped_sensitive: skippedSensitive };
+  return { files_changed: changed.length, files_removed: removed, files_skipped_sensitive: skippedFiles, chunks_written: chunksWritten, chunks_skipped_sensitive: skippedSensitive };
 }
 
 // Embed chunks that have no embedding yet (new or re-indexed files).

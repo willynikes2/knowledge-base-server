@@ -2,14 +2,17 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert';
 import Database from 'better-sqlite3';
 import { setDbForTesting, searchDocuments } from '../src/db.js';
-import { indexCode, eligible, embedCodeChunks } from '../src/code/indexer.js';
+import { mkdtempSync, writeFileSync, symlinkSync, mkdirSync } from 'fs';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { indexCode, eligible, embedCodeChunks, readRepoFile, looksSecret } from '../src/code/indexer.js';
 import { codeFts, codeSearch, smartCodeSearch } from '../src/code/search.js';
 
 const repo = { name: 'demo', dir: '/nonexistent/demo' };
 let files;
 const deps = {
   listFiles: () => Object.keys(files),
-  readFile: (abs) => files[abs.replace('/nonexistent/demo/', '')],
+  readFile: (dir, rel) => files[rel],
 };
 
 describe('eligible', () => {
@@ -22,6 +25,24 @@ describe('eligible', () => {
     assert.ok(!eligible('node_modules/a/index.js'));
     assert.ok(!eligible('server.pem'));
     assert.ok(!eligible('README.md'));
+    assert.ok(!eligible('docker-compose.yml'), 'config formats are not indexed');
+    assert.ok(!eligible('schema.sql'));
+  });
+  it('flags DSN credentials and password assignments', () => {
+    assert.ok(looksSecret('DB = "postgres://app:hunter22@db:5432/x"'));
+    assert.ok(looksSecret('password: s3cretvalue'));
+    assert.ok(!looksSecret('password = os.environ.get(name)'), 'a variable reference is not a secret');
+    assert.ok(!looksSecret('def rotate(user):\n    return user'));
+  });
+  it('reads only regular files inside the repo, never symlinks', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kbcode-'));
+    const outside = mkdtempSync(join(tmpdir(), 'kbout-'));
+    writeFileSync(join(outside, 'secret.py'), 'x = 1\n');
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src', 'ok.py'), 'def ok():\n    pass\n');
+    symlinkSync(join(outside, 'secret.py'), join(root, 'src', 'link.py'));
+    assert.ok(readRepoFile(root, 'src/ok.py').includes('def ok'));
+    assert.strictEqual(readRepoFile(root, 'src/link.py'), null);
   });
 });
 
@@ -55,7 +76,7 @@ describe('indexCode', () => {
   it('never stores a chunk that looks like it holds a secret', () => {
     files = { 'src/keys.py': 'def connect():\n    key = "sk-0123456789abcdefghijABCDEFGHIJ"\n    return key\n\ndef use():\n    pass\n' };
     const r = indexCode({ repos: [repo], deps });
-    assert.ok(r.chunks_skipped_sensitive >= 1);
+    assert.strictEqual(r.files_skipped_sensitive, 1, 'the whole file is skipped before chunking');
     assert.strictEqual(db.prepare("SELECT COUNT(*) c FROM code_chunks WHERE content LIKE '%sk-0123456789%'").get().c, 0);
   });
 
@@ -64,6 +85,13 @@ describe('indexCode', () => {
     db.prepare("INSERT INTO documents (title, content, doc_type) VALUES ('use note', 'how we use the thing', 'note')").run();
     const notes = searchDocuments('use', 20);
     assert.deepStrictEqual(notes.map(r => r.title), ['use note']);
+  });
+
+  it('skips a whole file when a secret would straddle chunk boundaries', () => {
+    files = { 'src/split.js': 'export function a() {\n  const token =\n' + '  1;\n'.repeat(130) + '}\nconst k = "Bearer abcdefghijklmnopqrstuvwxyz0123";\n' };
+    const r = indexCode({ repos: [repo], deps });
+    assert.strictEqual(r.files_skipped_sensitive, 1);
+    assert.strictEqual(db.prepare("SELECT COUNT(*) c FROM code_chunks WHERE file_path = 'demo/src/split.js'").get().c, 0);
   });
 
   it('embeds chunks once and removes embeddings with their chunks', async () => {
