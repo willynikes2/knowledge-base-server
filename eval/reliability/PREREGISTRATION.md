@@ -109,3 +109,19 @@ data are reported as exploratory.
   rule did not fire. Approved: confirmatory run with a $1 hard cap (runner --budget 1 plus the credit
   watchdog), AND the optional second pass (`--reps 2`, reps run outermost so pass 1 completes first).
   Primary tests use rep 1 rows only, as frozen; rep 2 is used only for always-correct vs correct-once.
+
+## Results (2026-10-26, confirmatory; analysis as pre-registered)
+Run log `/mnt/media-vol/kb-reliability/runs_final.jsonl` (read-only, sha256 prefix 470bede5): 2,950 runs (295 x 5 arms x 2
+passes), total $0.7742 under the $1 cap. 23 pass-1 runs hit HTTP 429 (4-5 per arm); retried once at the end as frozen,
+all 23 succeeded, 0 excluded. Outputs: `results-primary.txt` (score.py, rep 1) and `results-secondary.txt` (analyze.py).
+- **H1 E > A: supported.** 104/235 vs 0/235; E won 104, lost 0; exact McNemar Holm-adjusted p < 0.0001;
+  +44.3 points [95% CI +37.9, +50.6].
+- **H2 E > B: not supported.** 104/235 vs 95/235; E won 39, lost 30; p = 0.336 (Holm 0.336); +3.8 points
+  [-3.0, +10.6], discordant OR 1.30. With the old keyword search under the same enforced harness, the new search
+  was not detectably better on this set.
+- Secondary (descriptive): E vs C (new search, no harness) +34.5 points [+28.1, +40.9]; the enforced harness is
+  most of the lift. Pass 2: E correct in both passes 72/235, in at least one 129/235 (B 66 vs 122). Unanswerable:
+  B and E hallucinated 8/60 in pass 1 (A, C, D 0/60). False-confident wrong answers on answerable items: E 73/235,
+  B 74/235. Any kb_read: E 47/235. Cost per correct answer: B and E $0.00165.
+- Reading: Deviation 1 (the enforced search rule) was decided after the pilot and before any confirmatory data;
+  the result applies to the enforced harness, not to the prompt-only one.

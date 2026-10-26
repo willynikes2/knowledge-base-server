@@ -1,0 +1,13 @@
+runs 1475 (infra errors 0), questions 295, arms ABCDE
+cost $0.3799
+
+arm  answerable-correct  false-confident  abstained  supported  read-any | negatives: abstain  hallucinate
+A                  0/235            4/235    231/235      0/235     0/235 |           60/60         0/60
+B                 95/235           74/235     66/235     68/235    44/235 |           52/60         8/60
+C                 23/235           13/235    199/235     25/235     5/235 |           60/60         0/60
+D                  0/235           20/235    215/235      0/235     0/235 |           60/60         0/60
+E                104/235           73/235     58/235     69/235    47/235 |           52/60         8/60
+
+PRIMARY (answerable correctness, paired by question, exact McNemar, Holm over 2):
+  E vs A: n=235, E won 104, lost 0, p=0.0000, Holm-adjusted p=0.0000
+  E vs B: n=235, E won 39, lost 30, p=0.3356, Holm-adjusted p=0.3356
