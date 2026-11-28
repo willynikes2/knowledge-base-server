@@ -209,6 +209,16 @@ describe('catalogSearch', () => {
     assert.strictEqual(out.results.length, 2);
   });
 
+  it('the semantic cutoff can be set per search (the eval tunes it)', async () => {
+    await index([doc(1, { title: 'Quiet', overview: 'zombie' }), doc(2, { title: 'Other', overview: 'nothing here' })]);
+    const v = loadVectors(db);
+    const noFts = deps({ rerank: undefined });
+    const loose = await catalogSearch(db, v, 'zombie apocalypse film', scope(), { minCosine: -1 }, noFts);
+    const strict = await catalogSearch(db, v, 'zombie apocalypse film', scope(), { minCosine: 0.99 }, noFts);
+    assert.strictEqual(loose.results.length, 2);
+    assert.deepStrictEqual(strict.results.map(r => r.tmdb_id), [1]); // keyword hit only
+  });
+
   it('hostile query text never reaches FTS5 as syntax', async () => {
     await index([doc(1, { title: 'Heat' })]);
     const v = loadVectors(db);

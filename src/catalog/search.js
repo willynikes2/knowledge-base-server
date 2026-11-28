@@ -146,7 +146,8 @@ function withDeadline(promise, ms) {
  * Hybrid catalog search. Degrades instead of failing: embedder failure -> keyword only; reranker failure or a
  * rerank past the deadline -> the fused order. Returns { results: [{ media_type, tmdb_id }], retrieval }.
  */
-export async function catalogSearch(db, vectors, query, scope, { limit = LEG, rerankDeadlineMs = RERANK_DEADLINE_MS } = {},
+export async function catalogSearch(db, vectors, query, scope,
+  { limit = LEG, rerankDeadlineMs = RERANK_DEADLINE_MS, minCosine = MIN_COSINE } = {},
   { embed, rerank }) {
   const s = checkScope(scope);
   const q = String(query ?? '').slice(0, MAX_QUERY).trim();
@@ -154,7 +155,7 @@ export async function catalogSearch(db, vectors, query, scope, { limit = LEG, re
   const fts = ftsLeg(db, q, s, LEG);
   let sem = [];
   try {
-    sem = semanticLeg(vectors, await embed(q), s, LEG);
+    sem = semanticLeg(vectors, await embed(q), s, LEG, { minCosine });
   } catch {
     sem = [];
   }
