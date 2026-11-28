@@ -274,10 +274,41 @@ describe('server', () => {
     } finally { server.close(); }
   });
 
+  it('an index with nothing committed is unavailable (503), not an empty answer, so the caller falls back', async () => {
+    const { server, call } = await start();
+    const search = () => call('/catalog/search', { q: 'matrix', media_type: 'movie' });
+    try {
+      assert.strictEqual((await search()).status, 503, 'fresh volume');
+      assert.strictEqual((await call('/health')).status, 200, 'the container stays healthy so it can be indexed');
+      await call('/catalog/index', { generation: 'g1', docs: [doc(603, { title: 'The Matrix' })] });
+      assert.strictEqual((await search()).status, 503, 'indexed, not committed');
+      await call('/catalog/commit', { generation: 'g1' });
+      assert.strictEqual((await search()).status, 200, 'committed');
+      await call('/catalog/index', { generation: 'g2', docs: [doc(604, { title: 'Reloaded' })] });
+      assert.strictEqual((await search()).status, 200, 'a later push keeps serving before its commit');
+      db.exec('DELETE FROM catalog_titles');
+      assert.strictEqual((await search()).status, 503, 'empty');
+    } finally { server.close(); }
+  });
+
   it('refuses to start without a long token', () => {
     for (const token of [undefined, '', 'short']) {
       assert.throws(() => createCatalogApp({ db, token }), /token/);
     }
+  });
+});
+
+describe('container image', () => {
+  // A named volume takes its owner from the image's directory; without one Docker makes it root's.
+  it('creates the database directory, owned by the runtime user, before dropping to it', () => {
+    const file = readFileSync(join(ROOT, 'docker', 'catalog-search.Dockerfile'), 'utf8').replace(/\\\n/g, ' ');
+    const dir = dirname(file.match(/CDC_SEARCH_DB=(\S+)/)[1]);
+    const lines = file.split('\n');
+    const user = lines.findIndex(l => /^USER\s+node\b/.test(l));
+    assert.ok(user > 0, 'runs as node');
+    const before = lines.slice(0, user).filter(l => l.startsWith('RUN ')).join('\n');
+    assert.match(before, new RegExp(`mkdir -p ${dir}\\b`));
+    assert.match(before, new RegExp(`chown node:node ${dir}\\b`));
   });
 });
 
