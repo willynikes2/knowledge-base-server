@@ -7,7 +7,7 @@ import { DIMENSIONS, passageOf } from './index.js';
 const LEG = 60; // per leg; the endpoint overfetches for member filtering
 const POOL = 20; // reranked (the 2026-11-28 timing: 20 short passages fit the 200 ms budget, 30 don't reliably)
 const RERANK_DEADLINE_MS = Number(process.env.CDC_SEARCH_RERANK_DEADLINE_MS || 110);
-const MIN_COSINE = Number(process.env.CDC_SEARCH_MIN_COSINE || 0.15); // to be tuned on the labelled set
+const MIN_COSINE = Number(process.env.CDC_SEARCH_MIN_COSINE || 0.25); // chosen on dev, eval/catalog/RESULTS.md
 const MAX_QUERY = 200;
 const MAX_TERMS = 12;
 const NEW_DAYS = 90;
