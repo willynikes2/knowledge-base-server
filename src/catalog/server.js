@@ -30,6 +30,10 @@ export function createCatalogApp({ db, token, embed, rerank }) {
   });
 
   app.post('/catalog/search', async (req, res) => {
+    // Nothing committed yet (switch-on, a lost volume) or nothing left: say unavailable, so the caller falls back.
+    if (getMeta(db, 'generation') === null || !db.prepare('SELECT 1 FROM catalog_titles LIMIT 1').get()) {
+      return res.status(503).json({ error: 'index not ready' });
+    }
     const b = req.body || {};
     if (typeof b.q !== 'string' || b.q.length > 500) return bad(res, 'q must be text');
     const limit = b.limit === undefined ? 60 : b.limit;

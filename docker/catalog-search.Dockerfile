@@ -12,6 +12,8 @@ COPY bin/catalog-search.js ./bin/catalog-search.js
 RUN node --input-type=module -e "const e = await import('/app/src/embeddings/embed.js'); await e.generateEmbedding('build'); \
   const r = await import('/app/src/embeddings/rerank.js'); await r.scorePairs('minilm-l6', 'build', ['build']);" \
   && chown -R node:node /app/node_modules/@huggingface/transformers/.cache
+# A new volume takes its owner from this directory; without it Docker makes /data root's and SQLite can't open.
+RUN mkdir -p /data && chown node:node /data
 ENV NODE_ENV=production CDC_SEARCH_PORT=3840 CDC_SEARCH_DB=/data/catalog.db
 USER node
 EXPOSE 3840
