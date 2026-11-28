@@ -1,4 +1,5 @@
 import { generateEmbedding, cosineSimilarity, bufferToEmbedding } from './embed.js';
+import { rrfFuse } from './fuse.js';
 import { getDb, searchDocuments } from '../db.js';
 import { isSensitive, redactResult } from '../sensitivity.js';
 import { applyTrust } from '../trust.js';
@@ -54,20 +55,8 @@ export async function semanticSearch(query, { limit = 10, project, type } = {}) 
   return scored.slice(0, limit);
 }
 
-// Reciprocal-rank fusion. Each list is an array of results with an `id`; earlier rank = more weight.
-export function rrfFuse(lists, k = 60) {
-  const score = new Map();
-  const merged = new Map();
-  for (const list of lists) {
-    list.forEach((r, i) => {
-      score.set(r.id, (score.get(r.id) || 0) + 1 / (k + i + 1));
-      merged.set(r.id, { ...(merged.get(r.id) || {}), ...r });
-    });
-  }
-  return [...score.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([id, rrf]) => ({ ...merged.get(id), rrf_score: rrf }));
-}
+// Reciprocal-rank fusion lives in fuse.js (no database import) so the catalog instance can share it.
+export { rrfFuse };
 
 function withTimeout(promise, ms) {
   let timer;

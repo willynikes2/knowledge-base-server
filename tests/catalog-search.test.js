@@ -300,17 +300,20 @@ describe('timing on 40k titles (real MiniLM embedder and reranker)', { skip: !PE
     const deps = { embed: generateEmbedding, rerank: (q, p) => scorePairs('minilm-l6', q, p, { maxLength: 128, batchSize: 20 }) };
     await catalogSearch(db, vectors, 'warm up', scope(), {}, deps);
     const p95s = [];
+    const retrieval = {};
     for (let run = 0; run < 5; run++) {
       const t = [];
       for (let i = 0; i < 25; i++) {
         const t0 = performance.now();
-        await catalogSearch(db, vectors, queries[i % queries.length], scopes[i % scopes.length], {}, deps);
+        const out = await catalogSearch(db, vectors, queries[i % queries.length], scopes[i % scopes.length], {}, deps);
         t.push(performance.now() - t0);
+        retrieval[out.retrieval] = (retrieval[out.retrieval] || 0) + 1; // how often the rerank made its deadline
       }
       t.sort((a, b) => a - b);
       p95s.push(t[Math.ceil(t.length * 0.95) - 1]);
       console.log(`cdc-search timing run ${run + 1}: median ${t[12].toFixed(1)} ms, p95 ${p95s.at(-1).toFixed(1)} ms, max ${t.at(-1).toFixed(1)} ms`);
     }
+    console.log(`cdc-search timing retrieval: ${JSON.stringify(retrieval)}`);
     assert.ok(Math.max(...p95s) < 200, `p95s ${p95s.map(x => x.toFixed(1)).join(', ')}`);
   });
 });
