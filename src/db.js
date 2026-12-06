@@ -91,6 +91,13 @@ function initSchema(db) {
     db.prepare('ALTER TABLE documents ADD COLUMN source TEXT').run();
   }
 
+  // cdc-cfjx: the segment (account) a row belongs to. '' = operator row (every row that existed before this).
+  // Members are only ever reached through src/segment.js, which adds the segment to every query.
+  if (!documentCols.includes('segment')) {
+    db.prepare("ALTER TABLE documents ADD COLUMN segment TEXT NOT NULL DEFAULT ''").run();
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_documents_segment ON documents(segment)');
+
   const vaultFileCols = db.prepare("PRAGMA table_info(vault_files)").all().map(c => c.name);
   if (!vaultFileCols.includes('summary')) {
     db.prepare('ALTER TABLE vault_files ADD COLUMN summary TEXT').run();
