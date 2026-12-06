@@ -156,6 +156,50 @@ describe('meta wrapper', () => {
   });
 });
 
+// w3 NO-GO on dc13572: Express 4 does not catch a rejected async handler, so a failing embedder or database error took the
+// whole process down for every member. One failure must be one plain 500, and the next request must still be answered.
+describe('meta wrapper: a failing request does not take the service down', () => {
+  let db, server, base, unhandled;
+  const note = (reason) => unhandled.push(reason);
+  const call = (method, path, body) => fetch(`${base}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${KEY}`, 'X-CDC-Segment': 'member-a', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(3000),
+  });
+  const doc = (ref) => ({ title: 'Billions', content: 'wall street', doc_type: 'play', source: 'jellyfin:play', ref, actor: 'member' });
+
+  before(() => {
+    unhandled = [];
+    process.on('unhandledRejection', note);
+    db = new Database(':memory:');
+    initSchema(db);
+    const broken = async () => { throw new Error('model not loaded: /secret/path'); };
+    server = createMetaApp({ store: createSegmentStore(db, { embed: broken }), key: KEY }).listen(0);
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(() => { process.off('unhandledRejection', note); server.closeAllConnections(); server.close(); db.close(); });
+
+  it('semantic search with a failing embedder answers a bare 500, then keeps serving', async () => {
+    const r = await call('GET', '/v1/search?q=billions&mode=semantic');
+    assert.strictEqual(r.status, 500);
+    assert.deepStrictEqual(await r.json(), { error: 'error' });
+    assert.strictEqual((await call('GET', '/v1/search?q=billions')).status, 200);
+    assert.deepStrictEqual(unhandled, []);
+  });
+
+  it('ingest with a database error answers a bare 500, then keeps serving', async () => {
+    db.exec("CREATE TRIGGER full_disk BEFORE INSERT ON documents BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END");
+    try {
+      const r = await call('POST', '/v1/ingest', doc('full-1'));
+      assert.strictEqual(r.status, 500);
+      assert.deepStrictEqual(await r.json(), { error: 'error' });
+    } finally { db.exec('DROP TRIGGER full_disk'); }
+    assert.strictEqual((await call('POST', '/v1/ingest', doc('full-2'))).status, 201);
+    assert.deepStrictEqual(unhandled, []);
+  });
+});
+
 describe('meta entry point', () => {
   it('refuses to start with the flag off, and opens no database', async () => {
     const { startMeta } = await import('../src/meta/main.js');
