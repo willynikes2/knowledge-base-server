@@ -26,10 +26,11 @@ function ftsTerms(query) {
 }
 
 // A member store belongs on the CutDaCord meta KB instance only. If the DB already holds operator rows (segment ''),
-// member rows would sit next to them and the single-tenant paths (search, trust, supersession, export) would mix them:
-// refuse, unless the caller says so on purpose (the isolation gate's own test does).
-export function createSegmentStore(db, { embed = generateEmbedding, allowOperatorRows = false } = {}) {
-  if (!allowOperatorRows && db.prepare("SELECT 1 FROM documents WHERE segment = '' LIMIT 1").get()) {
+// member rows would sit next to them and the single-tenant paths (search, trust, supersession, export) would mix them,
+// so this factory REFUSES. There is deliberately no option to turn that off: the only parameter that changes behaviour
+// is the embedder (tests pass a fake one). The guard runs once, at startup.
+export function createSegmentStore(db, { embed = generateEmbedding } = {}) {
+  if (db.prepare("SELECT 1 FROM documents WHERE segment = '' LIMIT 1").get()) {
     throw new Error("refusing to open member segments on a DB that holds operator rows (segment ''): use the separate meta KB instance (KB_DIR)");
   }
   const forSegment = (segmentArg) => {

@@ -22,7 +22,7 @@ describe('segment isolation gate', () => {
   before(async () => {
     db = new Database(':memory:');
     initSchema(db);
-    store = createSegmentStore(db, { embed, allowOperatorRows: true }); // the operator row below is the gate's bait
+    store = createSegmentStore(db, { embed }); // built on a clean DB: the guard runs here, once, at startup
     a = store.forSegment('member-a');
     b = store.forSegment('member-b');
     // identical words in both segments
@@ -130,8 +130,17 @@ describe('segment isolation gate', () => {
     }
   });
 
+  it('the module offers no way around the guard (no override option or flag in the source)', async () => {
+    const src = await (await import('node:fs/promises')).readFile(new URL('../src/segment.js', import.meta.url), 'utf8');
+    assert.ok(!/allowOperatorRows/.test(src), 'override option must not exist');
+  });
+
   it('refuses to open on a DB that already holds operator rows (the meta KB is its own instance)', () => {
     assert.throws(() => createSegmentStore(db, { embed }), /operator rows/);
+    // the production factory has no override: any option a caller passes is ignored, the guard still refuses
+    for (const opt of [{ allowOperatorRows: true }, { allowOperatorRows: 1 }, { allowOperatorRows: 'yes' }, { force: true }]) {
+      assert.throws(() => createSegmentStore(db, { embed, ...opt }), /operator rows/, JSON.stringify(opt));
+    }
     const fresh = new Database(':memory:'); initSchema(fresh);
     assert.doesNotThrow(() => createSegmentStore(fresh, { embed }));
     fresh.close();
