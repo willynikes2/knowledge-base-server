@@ -103,6 +103,21 @@ export function createSegmentStore(db, { embed = generateEmbedding, allowOperato
         return db.prepare('SELECT * FROM documents WHERE id = ? AND segment = ?').get(id, segment) || null;
       },
 
+      // Dedupe key for retried writers: the stored `source` is "<source>#<ref>"; looked up inside this segment only.
+      findBySource(source) {
+        return db.prepare('SELECT id FROM documents WHERE segment = ? AND source = ?').get(segment, source) || null;
+      },
+
+      // The member's right to take their data: everything in this segment, nothing else.
+      exportAll() {
+        return db.prepare('SELECT id, title, content, doc_type, tags, source, created_at FROM documents WHERE segment = ? ORDER BY id').all(segment);
+      },
+
+      // ...and to erase it (rows and their embeddings; the FK cascade removes the embeddings).
+      deleteAll() {
+        return db.prepare('DELETE FROM documents WHERE segment = ?').run(segment).changes;
+      },
+
       delete(id) {
         return db.prepare('DELETE FROM documents WHERE id = ? AND segment = ?').run(id, segment).changes > 0;
       },
