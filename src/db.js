@@ -91,6 +91,12 @@ function initSchema(db) {
     db.prepare('ALTER TABLE documents ADD COLUMN source TEXT').run();
   }
 
+  // cdc-cfjx: the member KB's segment ('' = the operator's own rows, which no member handle can reach). Additive; re-runnable.
+  if (!documentCols.includes('segment')) {
+    db.prepare("ALTER TABLE documents ADD COLUMN segment TEXT NOT NULL DEFAULT ''").run();
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_documents_segment ON documents(segment)');
+
   const vaultFileCols = db.prepare("PRAGMA table_info(vault_files)").all().map(c => c.name);
   if (!vaultFileCols.includes('summary')) {
     db.prepare('ALTER TABLE vault_files ADD COLUMN summary TEXT').run();
