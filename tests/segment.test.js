@@ -22,7 +22,7 @@ describe('segment isolation gate', () => {
   before(async () => {
     db = new Database(':memory:');
     initSchema(db);
-    store = createSegmentStore(db, { embed });
+    store = createSegmentStore(db, { embed, allowOperatorRows: true }); // the operator row below is the gate's bait
     a = store.forSegment('member-a');
     b = store.forSegment('member-b');
     // identical words in both segments
@@ -128,5 +128,12 @@ describe('segment isolation gate', () => {
       try { rows = a.search(q); } catch { /* a refused query is also fine */ }
       assert.ok(rows.every(r => !/jazz|operator/i.test(r.title)), `leak on ${q}`);
     }
+  });
+
+  it('refuses to open on a DB that already holds operator rows (the meta KB is its own instance)', () => {
+    assert.throws(() => createSegmentStore(db, { embed }), /operator rows/);
+    const fresh = new Database(':memory:'); initSchema(fresh);
+    assert.doesNotThrow(() => createSegmentStore(fresh, { embed }));
+    fresh.close();
   });
 });
