@@ -22,6 +22,9 @@ export function metaEnabled(env = process.env) {
 
 const digest = (s) => createHash('sha256').update(String(s)).digest();
 const str = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+// Express 4 does not catch a rejected async handler, and an unhandled rejection ends the process: every async route goes
+// through this, so a failure reaches the /v1 error handler below.
+const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 
 export function createMetaApp({ store, key }) {
   if (typeof key !== 'string' || key.length < 24) throw new Error('meta wrapper needs a key of at least 24 characters');
@@ -41,7 +44,7 @@ export function createMetaApp({ store, key }) {
   });
   v1.use(express.json({ limit: MAX_BODY }));
 
-  v1.post('/ingest', async (req, res) => {
+  v1.post('/ingest', wrap(async (req, res) => {
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     if (!str(b.title, 300) || !str(b.content, 60000) || !str(b.doc_type, 40) || !str(b.source, 120) || !str(b.ref, 200) || !ACTORS.has(b.actor)) {
       return res.status(400).json({ error: 'title, content, doc_type, source, ref and actor (member|member-ai|system) are required' });
@@ -56,14 +59,14 @@ export function createMetaApp({ store, key }) {
     if (dup) return res.status(200).json({ id: dup.id, duplicate: true });
     const r = await req.seg.insert({ title: b.title, content: b.content, doc_type: b.doc_type, source, tags });
     res.status(201).json({ id: r.id, duplicate: false });
-  });
+  }));
 
-  v1.get('/search', async (req, res) => {
+  v1.get('/search', wrap(async (req, res) => {
     const q = String(req.query.q || '').slice(0, 300);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
     const results = req.query.mode === 'semantic' ? await req.seg.semanticSearch(q, { limit }) : req.seg.search(q, limit);
     res.json({ notice: NOTICE, results });
-  });
+  }));
 
   v1.get('/list', (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
