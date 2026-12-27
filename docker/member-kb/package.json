@@ -1,0 +1,10 @@
+{
+  "name": "member-kb",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "better-sqlite3": "12.8.0",
+    "dotenv": "17.3.1",
+    "express": "4.22.3"
+  }
+}
