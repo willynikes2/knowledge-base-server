@@ -3,7 +3,7 @@
 // Run after significant code changes: node bin/generate-codemap.js
 // Output: CODEMAP.md in project root — loaded automatically by agents
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { join, relative, extname } from 'path';
 
 const PROJECT_ROOT = process.argv[2] || process.cwd();
@@ -81,7 +81,12 @@ let md = `# Codebase Map
 ## Quick Stats
 - **Files:** ${files.length}
 - **Total lines:** ${files.reduce((sum, f) => sum + readFileSync(f, 'utf-8').split('\n').length, 0).toLocaleString()}
+`;
 
+// The two hand-written parts below describe the knowledge base server only.
+const isKbServer = existsSync(join(PROJECT_ROOT, 'src/mcp.js')) && existsSync(join(PROJECT_ROOT, 'bin/kb.js'));
+const guide = ['START-HERE.md', 'README.md'].find((f) => existsSync(join(PROJECT_ROOT, f)));
+md += isKbServer ? `
 ## Architecture Overview
 \`\`\`
 src/
@@ -102,6 +107,10 @@ bin/
   post-sync.sh     ← Post-sync reindex trigger
 \`\`\`
 
+` : `
+## Architecture
+${guide ? `See \`${guide}\`.` : 'No overview written yet.'}
+
 `;
 
 // Sort directories
@@ -121,7 +130,7 @@ for (const dir of sortedDirs) {
   md += '\n';
 }
 
-md += `## Key Data Flows
+if (isKbServer) md += `## Key Data Flows
 
 1. **Intake:** Obsidian clip → sync → vault → \`scanVault()\` → \`parseVaultNote()\` → \`upsertVaultFile()\` → SQLite
 2. **Classify:** \`processNewClippings()\` → \`classifyNote()\` (claude CLI) → update frontmatter → reindex
