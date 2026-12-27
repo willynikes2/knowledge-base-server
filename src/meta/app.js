@@ -26,7 +26,7 @@ const str = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length
 // through this, so a failure reaches the /v1 error handler below.
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 
-export function createMetaApp({ store, key }) {
+export function createMetaApp({ store, key, scrub = () => {} }) {
   if (typeof key !== 'string' || key.length < 24) throw new Error('meta wrapper needs a key of at least 24 characters');
   const want = digest(key);
   const app = express();
@@ -83,11 +83,16 @@ export function createMetaApp({ store, key }) {
 
   v1.delete('/doc/:id(\\d+)', (req, res) => {
     if (!req.seg.delete(Number(req.params.id))) return res.status(404).json({ error: 'not found' });
+    scrub();
     res.json({ deleted: 1 });
   });
 
   v1.get('/export', (req, res) => res.json({ notice: NOTICE, segment: req.seg.segment, documents: req.seg.exportAll() }));
-  v1.delete('/segment', (req, res) => res.json({ deleted: req.seg.deleteAll() }));
+  v1.delete('/segment', (req, res) => {
+    const deleted = req.seg.deleteAll();
+    scrub();
+    res.json({ deleted });
+  });
 
   // Bad JSON / oversize: a plain status, never a stack or a path.
   v1.use((err, req, res, next) => {
