@@ -8,7 +8,7 @@ export async function startMeta(env = process.env) {
   }
   const { getDb } = await import('../db.js');           // after the flag check: nothing opens a DB when off
   const { createSegmentStore } = await import('../segment.js');
-  const store = createSegmentStore(getDb());             // refuses a DB that holds operator rows
+  const store = createSegmentStore(getDb(), env.KB_META_EMBED === '1' ? {} : { embed: null }); // refuses operator rows; words only
   const app = createMetaApp({ store, key: env.KB_META_KEY });
   const port = parseInt(env.KB_META_PORT || '3939', 10);
   const host = env.KB_META_HOST || '127.0.0.1';
