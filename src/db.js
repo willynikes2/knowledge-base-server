@@ -91,6 +91,13 @@ function initSchema(db) {
     db.prepare('ALTER TABLE documents ADD COLUMN source TEXT').run();
   }
 
+  // cdc-cfjx: the segment (account) a row belongs to. '' = operator row (every row that existed before this).
+  // Members are only ever reached through src/segment.js, which adds the segment to every query.
+  if (!documentCols.includes('segment')) {
+    db.prepare("ALTER TABLE documents ADD COLUMN segment TEXT NOT NULL DEFAULT ''").run();
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_documents_segment ON documents(segment)');
+
   const vaultFileCols = db.prepare("PRAGMA table_info(vault_files)").all().map(c => c.name);
   if (!vaultFileCols.includes('summary')) {
     db.prepare('ALTER TABLE vault_files ADD COLUMN summary TEXT').run();
@@ -116,6 +123,18 @@ function initSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_embeddings_doc ON embeddings(document_id);
     CREATE INDEX IF NOT EXISTS idx_embeddings_vault ON embeddings(vault_path);
   `);
+
+  // One embedding per (document, chunk), so re-embedding replaces instead of piling up. Older installs could hold
+  // duplicates (the vault indexer used INSERT OR REPLACE with no unique key): keep the newest before indexing.
+  const hasUnique = db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_embeddings_doc_chunk'").get();
+  if (!hasUnique) {
+    db.exec(`
+      DELETE FROM embeddings WHERE id NOT IN (
+        SELECT MAX(id) FROM embeddings GROUP BY document_id, chunk_index
+      );
+      CREATE UNIQUE INDEX idx_embeddings_doc_chunk ON embeddings(document_id, chunk_index);
+    `);
+  }
 }
 
 export { initSchema, getDb };

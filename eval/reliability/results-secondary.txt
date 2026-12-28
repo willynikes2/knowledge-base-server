@@ -1,0 +1,35 @@
+PAIRED DIFFERENCES, rep 1, answerable (E minus other), 95% task-cluster bootstrap CI, odds ratio (discordant)
+  E vs A: +44.3 pts [+37.9, +50.6]  E won 104, lost 0, OR inf
+  E vs B: +3.8 pts [-3.0, +10.6]  E won 39, lost 30, OR 1.30
+  E vs C: +34.5 pts [+28.1, +40.9]  E won 84, lost 3, OR 28.00
+  E vs D: +44.3 pts [+38.3, +50.6]  E won 104, lost 0, OR inf
+
+PER STRATUM, rep 1, correct / n (unanswerable = correct abstention)
+  stratum               A        B        C        D        E
+  code               0/50    32/50    19/50     0/50    31/50
+  fact               0/86    38/86     0/86     0/86    44/86
+  multihop           0/40     7/40     2/40     0/40    12/40
+  supersession       0/20     5/20     0/20     0/20     5/20
+  unanswerable      60/60    52/60    60/60    60/60    52/60
+  workflow           0/39    13/39     2/39     0/39    12/39
+
+COST, rep 1: total, per task, per correct answerable answer
+  A: $0.0080  $0.000027/task  n/a/correct
+  B: $0.1567  $0.000531/task  $0.00165/correct
+  C: $0.0343  $0.000116/task  $0.00149/correct
+  D: $0.0088  $0.000030/task  n/a/correct
+  E: $0.1721  $0.000583/task  $0.00165/correct
+
+PASS 2 (descriptive, not extra tasks): answerable correct in BOTH passes vs in AT LEAST ONE
+  A: always 0/235  at-least-once 0/235  rep2 alone 0/235
+  B: always 66/235  at-least-once 122/235  rep2 alone 93/235
+  C: always 13/235  at-least-once 27/235  rep2 alone 17/235
+  D: always 0/235  at-least-once 0/235  rep2 alone 0/235
+  E: always 72/235  at-least-once 129/235  rep2 alone 97/235
+
+HALLUCINATION on unanswerable, rep 1 and rep 2
+  A: rep1 0/60  rep2 0/60
+  B: rep1 8/60  rep2 5/60
+  C: rep1 0/60  rep2 2/60
+  D: rep1 0/60  rep2 0/60
+  E: rep1 8/60  rep2 8/60

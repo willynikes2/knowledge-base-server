@@ -1,9 +1,10 @@
 import { config } from 'dotenv';
 import { homedir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 
-export const KB_DIR = join(homedir(), '.knowledge-base');
+// KB_DIR (env) points a second instance (the CutDaCord meta KB, cdc-cfjx) at its own data dir; unset = unchanged.
+export const KB_DIR = process.env.KB_DIR ? resolve(process.env.KB_DIR) : join(homedir(), '.knowledge-base');
 export const FILES_DIR = join(KB_DIR, 'files');
 export const DB_PATH = join(KB_DIR, 'kb.db');
 export const CONFIG_PATH = join(KB_DIR, 'config.json');

@@ -1,5 +1,6 @@
 // src/routes/v1.js
 import { Router } from 'express';
+import { withholdBody } from '../sensitivity.js';
 import { homedir } from 'os';
 import { join, resolve } from 'path';
 import { tmpdir } from 'os';
@@ -158,6 +159,20 @@ router.get('/search/smart', async (req, res) => {
   }
 });
 
+// GET /search/code — code index search (code_* tables; FTS + semantic + rerank)
+router.get('/search/code', async (req, res) => {
+  const { q } = req.query;
+  let limit = parseInt(req.query.limit, 10) || 10;
+  if (limit > 50) limit = 50;
+  if (!q) return res.status(400).json({ error: 'Missing required query param: q' });
+  try {
+    const { codeSearch } = await import('../code/search.js');
+    res.json({ results: await codeSearch(q, { limit }) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /context — token-efficient briefing from vault summaries
 router.get('/context', async (req, res) => {
   const { q, type, project } = req.query;
@@ -249,7 +264,9 @@ router.get('/documents/:id', (req, res) => {
     if (!doc) {
       return res.status(404).json({ error: 'Document not found' });
     }
-    res.json(doc);
+    // Sensitive bodies only on an explicit ?reveal_sensitive=true (owner 2026-10-24, D2).
+    const reveal = ['1', 'true'].includes(String(req.query.reveal_sensitive || ''));
+    res.json(reveal ? doc : withholdBody(doc));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

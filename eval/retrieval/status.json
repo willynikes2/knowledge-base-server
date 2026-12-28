@@ -1,0 +1,60 @@
+{
+ "updated": "2026-10-25 12:45 UTC",
+ "headline": "Shipped and live. Agents find the right note more often, planted poison never reaches #1, code is searchable, and small models answer much better once told to read the top result.",
+ "summary": "Notes: right note in the top 5 for 80% vs 70% (dev, 11 won 2 lost, p = 0.02) and 83% vs 74% on held-out questions. Poison: instruction-style poison in the top 5 went 87/87 to 0/87; keyword-stuffed poison at #1 went 86/87 to 0/87; no loss on normal questions. Newer notes now rank above the notes they replace in 12 of 12 cases (was 6). Notes with credentials come back locked. Code search: 91% dev / 86% held-out vs Xerj 61% / 64%. Small model (Qwen3-Coder, 25 questions): better search alone did not change its answers (it rarely opened notes); with a \"read the top result\" rule, fully correct answers rose from 13% to 44% of runs, and the rule was a significant lever (7 won, 0 lost, p = 0.016).",
+ "steps": [
+  {
+   "name": "Question sets",
+   "state": "done",
+   "note": "87 real + 86 paraphrased + 12 replaced-note + 45 code questions, 50/50 dev / held-out."
+  },
+  {
+   "name": "Dev grid (5 sources x 5 rerankers)",
+   "state": "done",
+   "note": "MiniLM-L6 best or tied everywhere; bigger rerankers up to 16x slower, no better."
+  },
+  {
+   "name": "Held-out confirmation",
+   "state": "done",
+   "note": "Notes +9 points on fresh questions, same direction as dev."
+  },
+  {
+   "name": "Build into the KB",
+   "state": "done",
+   "note": "RRF + MiniLM rerank live since 10-24; keyword search is the fallback. Rollback: KB_SEARCH_MODE=fts."
+  },
+  {
+   "name": "Poison guard + trust labels",
+   "state": "done",
+   "note": "Injection poison 87/87 -> 0/87 in the top 5; stealth policy P2: keyword-stuffed and lookalike poison 0/87 at #1."
+  },
+  {
+   "name": "Code index",
+   "state": "done",
+   "note": "kb_search_code in its own tables; held-out 86% vs Xerj 64%; notes unchanged; secret-looking files skipped."
+  },
+  {
+   "name": "Newest-first + credential lock",
+   "state": "done",
+   "note": "Replaced notes 6/12 -> 12/12; credential notes withheld unless asked for."
+  },
+  {
+   "name": "Small-model test",
+   "state": "done",
+   "note": "Search gain reached the model (right note in its results 40% -> 64% of runs) but answers only moved once it was told to read: 13% -> 44%."
+  }
+ ],
+ "owner_asks": [
+  {
+   "card": "Next (your call)",
+   "text": "Make the read-the-top-result rule part of the harness for small models, and settle new-vs-old search under it with a larger question set. The full write-up is the KB Retrieval Upgrade Case Study."
+  }
+ ],
+ "notes": [
+  "Where Jev fits: Jev is Xerj's hosted reranker. It sends your query and the matching note text to TypeSafe's servers. You decided on 2026-10-18 that nothing leaves the server because the KB holds secrets, so Jev itself is not tested. Its job (re-sorting the top 30 results by how well each one answers the question) is tested with four local models that do the same thing on this server: MiniLM-L6, bge-base, mxbai and bge-v2-m3. In the tables, the 'reranker' line under each arm is that Jev slot.",
+  "The held-out half was scored once, after the winner was picked on dev, as the 10-18 test plan required.",
+  "A2 (RRF merge) was added after the first dev look showed the current merge (A1) underperforming, so it is post-hoc and must win on held-out on its own.",
+  "The real-search set (R) leans toward today's search, because agents opened what it showed them. The paraphrased set (S) leans toward semantic search. The combined set is the main score for that reason.",
+  "All rerankers run locally on CPU; nothing leaves the server. Notes with secrets go to a reranker as their title only."
+ ]
+}
